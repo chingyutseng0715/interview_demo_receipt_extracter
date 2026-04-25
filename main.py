@@ -13,27 +13,28 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-
-API_KEY = "UR API KEY HERE"
-
+# ── 貼上你的 API Key ────────────────────────────────────────────────────────
+API_KEY = ""
+# ───────────────────────────────────────────────────────────────────────────
 
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
 MODEL             = "claude-haiku-4-5"
-OUTPUT_FILE       = "receipts_summary.xlsx"
+OUTPUT_FILE       = "projects_summary.xlsx"
 
 SYSTEM_PROMPT = """\
-You are a receipt data-extraction assistant.
-Given an image of a receipt, extract EXACTLY these fields and return ONLY
+You are a project document data-extraction assistant.
+Given an image of a project brief (項目企劃書), extract EXACTLY these fields and return ONLY
 valid JSON — no markdown fences, no commentary:
 
 {
-  "store_name":      "<name at the top>",
-  "transaction_id":  "<Trans number>",
-  "register":        "<Register number>",
-  "store_id":        "<Store number>",
-  "total":           "<TOTAL amount, e.g. $65.39>",
-  "card_type":       "<Card type, e.g. Debit / Credit>",
-  "datetime":        "<date and time on the receipt, e.g. 04/15/2026 04:25:09 PM>"
+  "project_name":      "<項目名稱>",
+  "date":              "<日期>",
+  "project_manager":   "<項目負責人>",
+  "tech_director":     "<技術總監>",
+  "frontend_engineer": "<前端工程師>",
+  "backend_engineer":  "<後端工程師>",
+  "ui_ux_designer":    "<UI/UX 設計師>",
+  "data_analyst":      "<數據分析師>"
 }
 
 If a field is not found, use null.
@@ -76,7 +77,7 @@ def call_claude_vision(image):
     key = API_KEY.strip()
 
     if not key or key == "PASTE_YOUR_KEY_HERE":
-        raise RuntimeError("You forgot to paste your API key into the script!")
+        raise RuntimeError("Need API Key！")
 
     print(f"  DEBUG: using key starting with → {key[:15]}...")
 
@@ -96,7 +97,7 @@ def call_claude_vision(image):
                             "data": pil_to_base64(image),
                         },
                     },
-                    {"type": "text", "text": "Extract the receipt fields."},
+                    {"type": "text", "text": "Extract the project brief fields."},
                 ],
             }
         ],
@@ -132,21 +133,33 @@ def extract_from_file(path):
     for page_num, img in enumerate(load_file_as_images(path), 1):
         data = call_claude_vision(img)
         data["source_file"] = Path(path).name
-        data["page"] = page_num
         records.append(data)
         print(f"    Page {page_num}: {data}")
     return records
 
-COLUMN_ORDER = ["source_file", "page", "store_name", "transaction_id",
-                "register", "store_id", "total", "card_type", "datetime"]
+COLUMN_ORDER = [
+    "source_file",
+    "project_name", "date", "project_manager",
+    "tech_director", "frontend_engineer", "backend_engineer",
+    "ui_ux_designer", "data_analyst"
+]
+
 HEADER_LABELS = {
-    "source_file": "Source File", "page": "Page", "store_name": "Store Name",
-    "transaction_id": "Transaction ID", "register": "Register", "store_id": "Store ID",
-    "total": "Total", "card_type": "Card Type", "datetime": "Date / Time",
+    "source_file":       "檔案名稱",
+    "project_name":      "項目名稱",
+    "date":              "日期",
+    "project_manager":   "項目負責人",
+    "tech_director":     "技術總監",
+    "frontend_engineer": "前端工程師",
+    "backend_engineer":  "後端工程師",
+    "ui_ux_designer":    "UI/UX 設計師",
+    "data_analyst":      "數據分析師",
 }
+
 COL_WIDTHS = {
-    "source_file": 28, "page": 7, "store_name": 22, "transaction_id": 16,
-    "register": 10, "store_id": 10, "total": 12, "card_type": 12, "datetime": 22,
+    "source_file": 28, "project_name": 24, "date": 14,
+    "project_manager": 16, "tech_director": 14, "frontend_engineer": 14,
+    "backend_engineer": 14, "ui_ux_designer": 14, "data_analyst": 14,
 }
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E79")
@@ -159,38 +172,46 @@ CENTER      = Alignment(horizontal="center", vertical="center", wrap_text=True)
 LEFT        = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
 def write_excel(records, output_path):
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Receipts"
+    if os.path.exists(output_path):
+        wb = openpyxl.load_workbook(output_path)
+        ws = wb.active
+        next_row = ws.max_row + 1
+        print(f"  File exist, continue on row {next_row} ...")
+    else:
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Projects"
+        next_row = 3 
 
-    ws.merge_cells("A1:" + get_column_letter(len(COLUMN_ORDER)) + "1")
-    tc = ws["A1"]
-    tc.value = f"Receipt Extraction Summary  —  {datetime.now():%Y-%m-%d %H:%M}"
-    tc.font = Font(name="Arial", bold=True, size=13, color="1F4E79")
-    tc.alignment = CENTER
-    ws.row_dimensions[1].height = 24
 
-    for ci, key in enumerate(COLUMN_ORDER, 1):
-        c = ws.cell(row=2, column=ci, value=HEADER_LABELS[key])
-        c.font = HEADER_FONT; c.fill = HEADER_FILL
-        c.alignment = CENTER; c.border = BORDER
-    ws.row_dimensions[2].height = 20
+        ws.merge_cells("A1:" + get_column_letter(len(COLUMN_ORDER)) + "1")
+        tc = ws["A1"]
+        tc.value = f"項目企劃書彙整  —  {datetime.now():%Y-%m-%d %H:%M}"
+        tc.font = Font(name="Arial", bold=True, size=13, color="1F4E79")
+        tc.alignment = CENTER
+        ws.row_dimensions[1].height = 26
 
-    for ri, rec in enumerate(records, 3):
+        for ci, key in enumerate(COLUMN_ORDER, 1):
+            c = ws.cell(row=2, column=ci, value=HEADER_LABELS[key])
+            c.font = HEADER_FONT; c.fill = HEADER_FILL
+            c.alignment = CENTER; c.border = BORDER
+        ws.row_dimensions[2].height = 20
+
+        for ci, key in enumerate(COLUMN_ORDER, 1):
+            ws.column_dimensions[get_column_letter(ci)].width = COL_WIDTHS[key]
+        ws.freeze_panes = "A3"
+
+    for ri, rec in enumerate(records, next_row):
         fill = ALT_FILL if ri % 2 == 1 else PatternFill()
         for ci, key in enumerate(COLUMN_ORDER, 1):
             val = rec.get(key) or "—"
             c = ws.cell(row=ri, column=ci, value=val)
             c.font = NORM_FONT; c.fill = fill; c.border = BORDER
-            c.alignment = CENTER if key == "page" else LEFT
+            c.alignment = LEFT
         ws.row_dimensions[ri].height = 18
 
-    for ci, key in enumerate(COLUMN_ORDER, 1):
-        ws.column_dimensions[get_column_letter(ci)].width = COL_WIDTHS[key]
-    ws.freeze_panes = "A3"
-
     wb.save(output_path)
-    print(f"\n✅  Saved: {output_path}  ({len(records)} record(s))")
+    print(f"\n Saved: {output_path}  ({len(records)} )")
 
 def collect_files(args):
     files = []
